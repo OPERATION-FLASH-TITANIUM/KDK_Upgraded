@@ -1,0 +1,263 @@
+name: Build KDK_Upgraded APK
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create project files
+        run: |
+          mkdir -p app/src/main/java/com/kdk/cybervidya
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KDK_Upgraded"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.2.0' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.kdk.cybervidya'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.kdk.cybervidya"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.debug
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+
+              <application
+                  android:label="KDK_Upgraded"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/kdk/cybervidya/MainActivity.java <<'EOF'
+          package com.kdk.cybervidya;
+
+          import android.app.Activity;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import java.io.InputStream;
+
+          public class MainActivity extends Activity {
+
+              private WebView web;
+              private String injectJs = "";
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  try {
+                      InputStream is = getAssets().open("inject.js");
+                      byte[] buf = new byte[is.available()];
+                      is.read(buf);
+                      is.close();
+                      injectJs = new String(buf, "UTF-8");
+                  } catch (Exception e) { }
+
+                  web = new WebView(this);
+                  web.setBackgroundColor(Color.parseColor("#0B0F1A"));
+                  setContentView(web);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setCacheMode(WebSettings.LOAD_DEFAULT);
+                  s.setLoadWithOverviewMode(true);
+                  s.setUseWideViewPort(true);
+                  s.setBuiltInZoomControls(true);
+                  s.setDisplayZoomControls(false);
+
+                  web.setWebChromeClient(new WebChromeClient());
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public void onPageFinished(WebView v, String url) {
+                          v.evaluateJavascript(injectJs, null);
+                      }
+                  });
+
+                  web.loadUrl("https://kdkcen.cybervidya.net/login");
+              }
+
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  if (web != null) web.onPause();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (web != null) web.onResume();
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (web != null && web.canGoBack()) web.goBack();
+                  else super.onBackPressed();
+              }
+          }
+          EOF
+
+          cat > app/src/main/assets/inject.js <<'EOF'
+          (function () {
+            var vp = document.querySelector('meta[name=viewport]');
+            if (!vp) {
+              vp = document.createElement('meta');
+              vp.name = 'viewport';
+              document.head.appendChild(vp);
+            }
+            vp.content = 'width=device-width, initial-scale=1, maximum-scale=5';
+
+            if (document.getElementById('kdk-style')) return;
+            var css = `
+              :root { --bg:#0B0F1A; --card:#151B2B; --card2:#1D2540; --txt:#EAF0FF; --muted:#9AA6C7; --a1:#6C63FF; --a2:#00C6FF; }
+              * { transition-duration:1ms !important; animation-duration:1ms !important; -webkit-tap-highlight-color:transparent; }
+              a, button, input, select, label, li, [role=button] { touch-action:manipulation; }
+              html, body { background:var(--bg) !important; color:var(--txt) !important; max-width:100vw; overflow-x:hidden; }
+              body, div, span, p, td, th, li, label, h1, h2, h3, h4, h5, h6, small, b, strong { color:var(--txt) !important; border-color:#2A3357 !important; }
+              .card, .panel, .box, .modal-content, .dropdown-menu, .mat-card, .mat-mdc-card { background:var(--card) !important; border-radius:12px !important; }
+              header, nav, .navbar, .toolbar, .mat-toolbar, .mat-mdc-toolbar { background:#161D38 !important; }
+              a { color:var(--a2) !important; }
+              button, .btn, input[type=button], input[type=submit], .mat-button, .mat-raised-button, .mat-flat-button, .mat-mdc-button, .mat-mdc-raised-button, .mat-mdc-unelevated-button {
+                background:var(--a1) !important; color:#fff !important; border:none !important; border-radius:10px !important;
+                min-height:44px; padding:10px 16px !important; font-weight:600 !important;
+              }
+              button:active, .btn:active { background:var(--a2) !important; }
+              button *, .btn * { color:#fff !important; background:transparent !important; }
+              input, select, textarea, .form-control, .mat-input-element {
+                background:var(--card2) !important; color:var(--txt) !important; border:1px solid #2F3A66 !important;
+                border-radius:10px !important; padding:12px 14px !important; font-size:16px !important;
+              }
+              ::placeholder { color:var(--muted) !important; }
+              table { display:block; overflow-x:auto; max-width:100%; }
+              th { background:var(--card2) !important; }
+              aside, .sidebar, .side-nav, .sidenav, .mat-drawer, .mat-sidenav, .mat-mdc-drawer {
+                background:#10162B !important; max-width:88vw !important; width:88vw !important; height:100vh !important;
+                overflow-y:auto !important; overflow-x:hidden !important; -webkit-overflow-scrolling:touch; z-index:9999 !important;
+              }
+              aside ul ul, .sidebar ul ul, .sidenav ul ul, .dropdown-menu {
+                position:static !important; left:auto !important; right:auto !important; width:100% !important;
+                max-width:100% !important; transform:none !important; float:none !important; margin:0 !important; padding-left:14px !important;
+              }
+              aside li, .sidebar li, .sidenav li { white-space:normal !important; padding:6px 0 !important; }
+              .container, .container-fluid, main { max-width:100vw !important; margin-left:0 !important; padding-left:10px !important; padding-right:10px !important; }
+              img { max-width:100% !important; height:auto !important; }
+              body.kdk-login { background:#0F1530 !important; min-height:100vh; }
+              body.kdk-login form, body.kdk-login .login-box {
+                background:var(--card) !important; border:1px solid #2A3357 !important; border-radius:20px !important;
+                padding:24px !important; max-width:420px !important; margin:8vh auto 0 auto !important;
+              }
+              body.kdk-login button { width:100% !important; min-height:50px !important; font-size:17px !important; margin-top:12px !important; }
+              body.kdk-login input { width:100% !important; margin-bottom:12px !important; box-sizing:border-box; }
+            `;
+            var st = document.createElement('style');
+            st.id = 'kdk-style';
+            st.textContent = css;
+            document.head.appendChild(st);
+
+            var t = null;
+            function markLogin() {
+              t = null;
+              if (!document.body) return;
+              document.body.classList.toggle('kdk-login', !!document.querySelector('input[type=password]'));
+            }
+            markLogin();
+            new MutationObserver(function () { if (t === null) t = setTimeout(markLogin, 400); })
+              .observe(document.documentElement, { childList: true, subtree: true });
+          })();
+          EOF
+
+          if [ -f ic_launcher.png ]; then
+            cp ic_launcher.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+            sed -i 's|android:label="KDK_Upgraded"|android:label="KDK_Upgraded" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"|' app/src/main/AndroidManifest.xml
+            echo "Logo mila, icon laga diya"
+          else
+            echo "Logo nahi mila, bina icon ke build hoga"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KDK_Upgraded-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
