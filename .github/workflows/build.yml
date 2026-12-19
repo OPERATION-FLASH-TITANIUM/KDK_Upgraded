@@ -1,0 +1,518 @@
+
+name: KDK Personal - Custom Portal
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate Android App
+        shell: bash
+        run: |
+          mkdir -p app/src/main/java/com/kdk/personal
+          mkdir -p app/src/main/assets
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KDKPersonal"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.kdk.personal'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId "com.kdk.personal"
+                  minSdk 24
+                  targetSdk 28
+                  versionCode 3
+                  versionName "3.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+
+              <application
+                  android:label="KDK Personal"
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:usesCleartextTraffic="false">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/kdk/personal/MainActivity.java <<'EOF'
+          package com.kdk.personal;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+          import android.view.ViewGroup;
+          import java.io.InputStream;
+          import java.nio.charset.StandardCharsets;
+
+          public class MainActivity extends Activity {
+
+              WebView web;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+
+                  getWindow().setStatusBarColor(0xFF080B14);
+                  getWindow().setNavigationBarColor(0xFF080B14);
+
+                  web = new WebView(this);
+                  web.setBackgroundColor(0xFF080B14);
+                  web.setLayoutParams(new ViewGroup.LayoutParams(-1,-1));
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setUseWideViewPort(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setSupportZoom(false);
+                  s.setJavaScriptCanOpenWindowsAutomatically(true);
+                  s.setSupportMultipleWindows(false);
+                  s.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance()
+                    .setAcceptThirdPartyCookies(web,true);
+
+                  web.setWebChromeClient(new WebChromeClient());
+
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public void onPageFinished(WebView view,String url) {
+                          super.onPageFinished(view,url);
+                          inject();
+                      }
+
+                      @Override
+                      public boolean shouldOverrideUrlLoading(
+                          WebView view, WebResourceRequest request) {
+                          String host = request.getUrl().getHost();
+                          if(host != null &&
+                             (host.equals("kdkcen.cybervidya.net") ||
+                              host.endsWith(".cybervidya.net"))) {
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
+
+                  setContentView(web);
+
+                  if(state != null) {
+                      web.restoreState(state);
+                  } else {
+                      web.loadUrl(
+                        "https://kdkcen.cybervidya.net/login"
+                      );
+                  }
+              }
+
+              private void inject() {
+                  try {
+                      InputStream in = getAssets().open("personal.js");
+                      byte[] data = new byte[in.available()];
+                      in.read(data);
+                      in.close();
+
+                      String js = new String(
+                        data, StandardCharsets.UTF_8
+                      );
+
+                      web.evaluateJavascript(js,null);
+                  } catch(Exception e) {
+                      android.util.Log.e("KDK","Injection failed",e);
+                  }
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle out) {
+                  super.onSaveInstanceState(out);
+                  web.saveState(out);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if(web != null && web.canGoBack()) {
+                      web.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if(web != null) {
+                      web.destroy();
+                      web = null;
+                  }
+                  super.onDestroy();
+              }
+          }
+          EOF
+
+          cat > app/src/main/assets/personal.js <<'EOF'
+          (function () {
+            if (window.__kdkPersonalStarted) return;
+            window.__kdkPersonalStarted = true;
+
+            const menus = [
+              ["Dashboard","layout-dashboard"],
+              ["Admission","user-plus"],
+              ["Course","book-open"],
+              ["Attendance","calendar-check"],
+              ["Exam","graduation-cap"],
+              ["Finance","wallet"],
+              ["Feedback Form","message-square"],
+              ["My Registered Courses","book-marked"],
+              ["Mentor Updates","users"],
+              ["Notice Board","bell"]
+            ];
+
+            const css = document.createElement("style");
+            css.textContent = `
+              * { box-sizing:border-box; }
+              html,body {
+                max-width:100%!important;
+                overflow-x:hidden!important;
+                -webkit-tap-highlight-color:transparent;
+              }
+              body {
+                font-family:Arial,sans-serif!important;
+                font-size:14px!important;
+              }
+              input,select,textarea {
+                font-size:15px!important;
+                max-width:100%!important;
+                box-sizing:border-box!important;
+              }
+              img {max-width:100%;height:auto;}
+              table {max-width:100%;}
+              #kdk-personal-home {
+                position:fixed;inset:0;z-index:2147483000;
+                overflow-y:auto;
+                background:
+                radial-gradient(circle at 90% 5%,#17244b 0,transparent 38%),
+                #080b14;
+                color:#f3f5ff;
+                padding:24px 16px 40px;
+                font-family:Arial,sans-serif;
+                animation:kdkFade .25s ease;
+              }
+              @keyframes kdkFade {
+                from {opacity:0;transform:translateY(8px)}
+                to {opacity:1;transform:translateY(0)}
+              }
+              #kdk-personal-home .brand {
+                font-size:21px;font-weight:800;
+                letter-spacing:.3px;
+              }
+              #kdk-personal-home .subtitle {
+                color:#9ba9c7;font-size:12px;margin-top:5px;
+              }
+              #kdk-personal-home .welcome {
+                margin:24px 0 20px;padding:18px;
+                border:1px solid #26375d;border-radius:18px;
+                background:linear-gradient(135deg,#17264a,#101729);
+              }
+              #kdk-personal-home .welcome h2 {
+                font-size:19px;margin:0 0 7px;
+              }
+              #kdk-personal-home .welcome p {
+                font-size:12px;color:#aab8d5;margin:0;
+              }
+              #kdk-personal-home .section-title {
+                font-size:15px;font-weight:700;
+                margin:20px 0 12px;
+              }
+              #kdk-personal-home .grid {
+                display:grid;
+                grid-template-columns:repeat(2,minmax(0,1fr));
+                gap:11px;
+              }
+              #kdk-personal-home .tile {
+                min-height:105px;
+                padding:15px 12px;
+                background:#121a2c;
+                border:1px solid #263550;
+                border-radius:15px;
+                color:#f5f7ff;
+                text-align:left;
+                cursor:pointer;
+                transition:transform .18s,border-color .18s;
+                animation:kdkFade .3s ease both;
+              }
+              #kdk-personal-home .tile:active {
+                transform:scale(.96);
+                border-color:#66aaff;
+              }
+              #kdk-personal-home .tile .symbol {
+                font-size:22px;margin-bottom:13px;
+              }
+              #kdk-personal-home .tile .name {
+                display:block;font-size:13px;
+                font-weight:700;line-height:1.4;
+                overflow-wrap:anywhere;
+              }
+              #kdk-personal-home .tile .hint {
+                display:block;font-size:10px;
+                color:#91a3c4;margin-top:5px;
+              }
+              #kdk-personal-home .footer {
+                color:#7e8ca8;font-size:10px;
+                margin-top:24px;text-align:center;
+              }
+              #kdk-personal-home button:focus-visible {
+                outline:2px solid #65baff;
+              }
+              #kdk-home-fab {
+                position:fixed;right:12px;bottom:18px;
+                z-index:2147482000;
+                border:1px solid #45639c;
+                border-radius:25px;
+                background:#17264a;color:white;
+                padding:12px 17px;
+                font-weight:bold;font-size:12px;
+                box-shadow:0 5px 22px #0008;
+              }
+              @media(max-width:350px) {
+                #kdk-personal-home {padding:18px 11px;}
+                #kdk-personal-home .grid {gap:8px;}
+                #kdk-personal-home .tile {padding:12px 9px;}
+              }
+            `;
+            document.head.appendChild(css);
+
+            const icons = {
+              "Dashboard":"⌂",
+              "Admission":"✚",
+              "Course":"▤",
+              "Attendance":"◷",
+              "Exam":"▣",
+              "Finance":"₹",
+              "Feedback Form":"✉",
+              "My Registered Courses":"▦",
+              "Mentor Updates":"♙",
+              "Notice Board":"♧"
+            };
+
+            function findPortalOption(name) {
+              const candidates = [
+                ...document.querySelectorAll(
+                  "a,button,[role='menuitem'],[role='button']"
+                )
+              ];
+
+              const aliases = {
+                "My Registered Courses":["registered courses","my registered courses"],
+                "Feedback Form":["feedback form","feedback"],
+                "Mentor Updates":["mentor updates","mentor"],
+                "Notice Board":["notice board","notices"],
+                "Dashboard":["dashboard"],
+                "Admission":["admission"],
+                "Course":["course"],
+                "Attendance":["attendance"],
+                "Exam":["exam"],
+                "Finance":["finance"]
+              };
+
+              const wanted = aliases[name] || [name.toLowerCase()];
+
+              return candidates.find(el => {
+                const text = (el.innerText || el.textContent || "")
+                  .trim().toLowerCase().replace(/\s+/g," ");
+                const visible = !!(el.offsetWidth || el.offsetHeight);
+                return visible && wanted.some(term =>
+                  text === term || text.startsWith(term + " ")
+                );
+              });
+            }
+
+            function openOption(name) {
+              const target = findPortalOption(name);
+              if (!target) {
+                alert(
+                  name + " was not found in the current college portal page. " +
+                  "Please open its original menu first."
+                );
+                return;
+              }
+              document.getElementById("kdk-personal-home").style.display =
+                "none";
+              target.click();
+            }
+
+            function showHome() {
+              if (document.querySelector('input[type="password"]')) return;
+              let panel = document.getElementById("kdk-personal-home");
+
+              if (!panel) {
+                panel = document.createElement("div");
+                panel.id = "kdk-personal-home";
+
+                panel.innerHTML = `
+                  <div class="brand">KDK PERSONAL</div>
+                  <div class="subtitle">Your college workspace</div>
+                  <div class="welcome">
+                    <h2>Welcome to your portal</h2>
+                    <p>Choose a college service to continue.</p>
+                  </div>
+                  <div class="section-title">All College Options</div>
+                  <div class="grid"></div>
+                  <div class="footer">
+                    Connected to the official college portal
+                  </div>
+                `;
+
+                const grid = panel.querySelector(".grid");
+
+                menus.forEach(([name]) => {
+                  const button = document.createElement("button");
+                  button.className = "tile";
+                  button.innerHTML =
+                    '<span class="symbol">' + icons[name] + '</span>' +
+                    '<span class="name"></span>' +
+                    '<span class="hint">Tap to open →</span>';
+                  button.querySelector(".name").textContent = name;
+                  button.addEventListener("click", () => openOption(name));
+                  grid.appendChild(button);
+                });
+
+                document.body.appendChild(panel);
+              } else {
+                panel.style.display = "block";
+              }
+
+              let fab = document.getElementById("kdk-home-fab");
+              if (fab) fab.style.display = "none";
+            }
+
+            function addHomeButton() {
+              if (document.querySelector('input[type="password"]')) return;
+              if (document.getElementById("kdk-home-fab")) return;
+
+              const fab = document.createElement("button");
+              fab.id = "kdk-home-fab";
+              fab.textContent = "⌂  KDK Home";
+              fab.onclick = showHome;
+              document.body.appendChild(fab);
+            }
+
+            function checkPage() {
+              const login = document.querySelector(
+                'input[type="password"]'
+              );
+
+              if (login) {
+                const panel = document.getElementById(
+                  "kdk-personal-home"
+                );
+                if (panel) panel.remove();
+
+                const fab = document.getElementById("kdk-home-fab");
+                if (fab) fab.remove();
+                return;
+              }
+
+              addHomeButton();
+
+              if (!document.getElementById("kdk-personal-home")) {
+                showHome();
+              }
+            }
+
+            checkPage();
+
+            new MutationObserver(() => {
+              if (!window.__kdkCheckPending) {
+                window.__kdkCheckPending = true;
+                setTimeout(() => {
+                  window.__kdkCheckPending = false;
+                  checkPage();
+                },500);
+              }
+            }).observe(document.documentElement,{
+              childList:true,subtree:true
+            });
+
+          })();
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KDK-Personal-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
